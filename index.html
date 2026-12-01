@@ -24,6 +24,7 @@ button{cursor:pointer}
 .b:hover{background:var(--accbg)}
 .b.on,.b.p{background:var(--acc);border-color:var(--acc);color:var(--on)}
 .b:disabled{opacity:.4;pointer-events:none}
+.b.dng{background:#b42318;border-color:#b42318;color:#fff}
 main{flex:1;position:relative;overflow:hidden}
 #vp{position:absolute;inset:0;touch-action:none;overflow:hidden;cursor:grab;-webkit-user-select:none;user-select:none}
 #world{position:absolute;left:0;top:0;transform-origin:0 0}
@@ -208,14 +209,16 @@ function reparent(id,tid){
   const a=find(id),t=find(tid);if(!a||!t||!a.p||a.p===t.n)return;
   a.p.children.splice(a.p.children.indexOf(a.n),1);t.n.children.push(a.n);t.n.collapsed=false;render();
   const k=t.n.children.filter(c=>c!==a.n),l=k[k.length-1],nx=t.n.x+W(t.n)+HG,ny=l?l.y+H(l)+GAP:t.n.y;
-  shift(a.n,nx-a.n.x,ny-a.n.y);a.n.x=nx;a.n.y=ny;pos();
+  shift(a.n,nx-a.n.x,ny-a.n.y);a.n.x=nx;a.n.y=ny;if(a.n.children.some(c=>c.x+W(c)/2<a.n.x+W(a.n)/2))mirror(a.n);pos();
 }
 $("#bar").addEventListener("click",e=>{const a=e.target.dataset.a;if(a==="c")add(false);if(a==="s")add(true);if(a==="e"&&sel)startEdit(sel);if(a==="d")del()});
 
 /* pointer: pan, pinch, hold-to-drag */
 const vp=$("#vp"),P=new Map();let G=null,pinch=null;
 function clearUI(){document.querySelectorAll(".lift,.d-in").forEach(x=>x.classList.remove("lift","d-in"))}
-function startDrag(){const n=find(G.id).n;snap();G.mode="drag";G.list=S.branch?sub(n,[]):[n];els[n.id].classList.add("lift")}
+const sideOf=(n,p)=>(n.x+W(n)/2>=p.x+W(p)/2)?1:-1;
+function mirror(n){const cx=n.x+W(n)/2;(function r(m){m.children.forEach(c=>{c.x=2*cx-c.x-W(c);r(c)})})(n)}
+function startDrag(){const f=find(G.id),n=f.n;snap();G.mode="drag";G.n=n;G.p=f.p;G.side=f.p?sideOf(n,f.p):0;G.list=S.branch?sub(n,[]):[n];els[n.id].classList.add("lift")}
 function hover(e){
   document.querySelectorAll(".d-in").forEach(x=>x.classList.remove("d-in"));G.tg=null;if(!edit)return;
   const el=document.elementsFromPoint(e.clientX,e.clientY).find(x=>x.classList&&x.classList.contains("node")&&!find(x.dataset.id,find(G.id).n));
@@ -240,7 +243,7 @@ vp.addEventListener("pointermove",e=>{
     else if(mv>9){clearTimeout(G.tm);G.mode="pan"}else return;
   }
   const dx=e.clientX-G.lx,dy=e.clientY-G.ly;
-  if(G.mode==="drag"){const k=view.k;G.list.forEach(n=>{n.x+=dx/k;n.y+=dy/k});pos();hover(e)}
+  if(G.mode==="drag"){const k=view.k;G.list.forEach(n=>{n.x+=dx/k;n.y+=dy/k});if(S.branch&&G.p){const s=sideOf(G.n,G.p);if(s!==G.side){mirror(G.n);G.side=s}}pos();hover(e)}
   else{view.tx+=dx;view.ty+=dy;apply()}
   G.lx=e.clientX;G.ly=e.clientY;
 });
@@ -275,19 +278,20 @@ function openMap(m,fresh){
   save();
 }
 const btn=(t,f)=>{const b=document.createElement("button");b.className="b";b.textContent=t;b.onclick=f;return b};
-function mapsOpen(){
+function mapsOpen(){renderMaps();$("#dm").showModal()}
+function renderMaps(){
   const l=$("#dml");l.innerHTML="";
   S.maps.forEach(m=>{
     const r=document.createElement("div");r.className="mr"+(m===M?" cur":"");
     const i=document.createElement("input");i.value=m.name;i.onchange=()=>{m.name=i.value||"Bez nazwy";save()};
     r.append(i,btn("Otwórz",()=>{$("#dm").close();openMap(m,false)}),btn("Usuń",()=>{
+      r.innerHTML="";const t=document.createElement("span");t.style.flex="1";t.textContent="Usunąć „"+m.name+"” na zawsze? Nie da się tego cofnąć.";const y=btn("Tak, usuń",()=>{
       S.maps=S.maps.filter(x=>x!==m);
       if(!S.maps.length)S.maps.push({id:"m"+Date.now(),name:"Nowa mapa",root:mk("Nowa mapa"),view:null});
-      if(m===M){openMap(S.maps[0],!S.maps[0].view)}else save();mapsOpen();
-    }));
+      if(m===M){openMap(S.maps[0],!S.maps[0].view)}else save();renderMaps();
+    });y.className="b dng";r.append(t,btn("Anuluj",renderMaps),y)}));
     l.appendChild(r);
   });
-  $("#dm").showModal();
 }
 $("#dmN").onclick=()=>{const m={id:"m"+Date.now(),name:"Nowa mapa",root:mk("Nowa mapa"),view:null};S.maps.push(m);$("#dm").close();openMap(m,true);setEdit(true)};
 $("#dmC").onclick=()=>$("#dm").close();
